@@ -3,7 +3,6 @@ const mongoose = require("mongoose");
 const cors = require("cors");
 const crypto = require("crypto");
 require("dotenv").config();
-console.log("ADMIN ENV CHECK:", { ADMIN_PASSWORD: Boolean(process.env.ADMIN_PASSWORD), JWT_SECRET: Boolean(process.env.JWT_SECRET) });
 
 const Reservation = require("./models/Reservation");
 const TableLock = require("./models/TableLock");
