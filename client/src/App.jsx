@@ -2,6 +2,10 @@
 import { useEffect, useState } from 'react';
 import './App.css';
 
+// Set VITE_API_URL in the client project's Vercel environment variables.
+// The localhost fallback is only for local development.
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+
 // ==========================================
 // MENU DATA
 // ==========================================
@@ -118,7 +122,7 @@ function App() {
     setTablesLoading(true);
     setTablesError("");
 
-    fetch(`http://localhost:5000/api/tables?${params.toString()}`, {
+    fetch(`${API_BASE_URL}/api/tables?${params.toString()}`, {
       signal: controller.signal
     })
       .then(async (response) => {
@@ -170,7 +174,7 @@ function App() {
 
     try {
       const response = await fetch(
-        "http://localhost:5000/api/reservations",
+        `${API_BASE_URL}/api/reservations`,
         {
           method: "POST",
           headers: {
