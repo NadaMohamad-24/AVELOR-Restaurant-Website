@@ -2,7 +2,10 @@
 import { useEffect, useState } from "react";
 import "./Admin.css";
 
-const API_URL = "http://localhost:5000/api/reservations";
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000";
+
+const API_URL = `${API_BASE_URL}/api/reservations`;
 
 // Display area names
 const getAreaName = (area) => {
