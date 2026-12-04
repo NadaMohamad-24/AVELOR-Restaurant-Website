@@ -35,3 +35,29 @@ A luxury restaurant website with an elegant design, online table reservations, a
 
 ## Demo
 A full video demonstration is available in the portfolio.
+
+## Live Demo
+
+🌐 Website:
+https://avelor-restaurant-website.vercel.app/
+
+## GitHub Repository
+
+https://github.com/NadaMohamad-24/AVELOR-Restaurant-Website
+
+## Technologies
+
+- React
+- JavaScript
+- CSS
+- Node.js
+- Express.js
+- MongoDB
+
+## Features
+
+- Online Table Reservations
+- Reservation Management
+- Admin Dashboard
+- Booking Status Management
+- Reservation Search and Filtering
