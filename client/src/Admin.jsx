@@ -29,17 +29,54 @@ function Admin() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [selectedReservation, setSelectedReservation] = useState(null);
   const [updatingId, setUpdatingId] = useState(null);
+  const [token, setToken] = useState(() => sessionStorage.getItem("avelor_admin_token") || "");
+  const [password, setPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [loginLoading, setLoginLoading] = useState(false);
 
   // ======================================
   // FETCH ALL RESERVATIONS
   // ======================================
 
+
+  const handleLogin = async (event) => {
+    event.preventDefault();
+    setLoginLoading(true);
+    setLoginError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/admin/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success || !data.token) {
+        throw new Error(data.message || "Login failed.");
+      }
+      sessionStorage.setItem("avelor_admin_token", data.token);
+      setPassword("");
+      setToken(data.token);
+    } catch (err) {
+      setLoginError(err.message || "Unable to log in.");
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleLogout = () => {
+    sessionStorage.removeItem("avelor_admin_token");
+    setToken("");
+    setReservations([]);
+    setSelectedReservation(null);
+  };
+
   const fetchReservations = async () => {
+    if (!token) { setLoading(false); return; }
     setLoading(true);
     setError("");
 
     try {
-      const response = await fetch(API_URL);
+      const response = await fetch(API_URL, { headers: { Authorization: `Bearer ${token}` } });
       const data = await response.json();
 
       if (!response.ok || !data.success) {
@@ -70,8 +107,12 @@ function Admin() {
   };
 
   useEffect(() => {
-    fetchReservations();
-  }, []);
+    if (token) fetchReservations();
+    else {
+      setReservations([]);
+      setLoading(false);
+    }
+  }, [token]);
 
   // ======================================
   // UPDATE RESERVATION STATUS
@@ -87,6 +128,7 @@ function Admin() {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({ status }),
         }
@@ -136,6 +178,7 @@ function Admin() {
     try {
       const response = await fetch(`${API_URL}/${id}`, {
         method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
       });
 
       const data = await response.json();
@@ -194,6 +237,27 @@ function Admin() {
     (r) => r.status === "cancelled"
   ).length;
 
+
+  if (!token) {
+    return (
+      <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: "#111", color: "#f5f0e8" }}>
+        <form onSubmit={handleLogin} style={{ width: "100%", maxWidth: 400, padding: 36, border: "1px solid #66583f", borderRadius: 12, background: "#191919", boxSizing: "border-box" }}>
+          <p style={{ letterSpacing: 4, color: "#c6a96b" }}>AVELOR</p>
+          <h1>Admin Login</h1>
+          <p style={{ color: "#aaa" }}>Enter your administrator password.</p>
+          <input type="password" autoComplete="current-password" value={password}
+            onChange={(e) => setPassword(e.target.value)} placeholder="Admin password" required
+            style={{ width: "100%", boxSizing: "border-box", padding: 14, margin: "16px 0", borderRadius: 6, border: "1px solid #66583f", background: "#242424", color: "#fff" }} />
+          {loginError && <p role="alert" style={{ color: "#ff8b8b" }}>{loginError}</p>}
+          <button type="submit" disabled={loginLoading}
+            style={{ width: "100%", padding: 14, border: 0, borderRadius: 6, background: "#c6a96b", color: "#171717", fontWeight: 700 }}>
+            {loginLoading ? "Signing in..." : "Sign In"}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="admin-page">
 
@@ -228,12 +292,12 @@ function Admin() {
             <h1>Dashboard</h1>
           </div>
 
-          <button
-            onClick={fetchReservations}
-            disabled={loading}
-          >
-            {loading ? "Loading..." : "Refresh"}
-          </button>
+          <div style={{ display: "flex", gap: 10 }}>
+            <button onClick={fetchReservations} disabled={loading}>
+              {loading ? "Loading..." : "Refresh"}
+            </button>
+            <button onClick={handleLogout}>Log Out</button>
+          </div>
 
         </header>
 

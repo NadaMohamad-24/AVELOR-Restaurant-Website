@@ -1,6 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
+const crypto = require("crypto");
 require("dotenv").config();
 
 const Reservation = require("./models/Reservation");
@@ -58,6 +59,52 @@ async function getTablesWithAvailability(area, guests, startAt, endAt) {
 }
 
 app.get("/", (_req, res) => res.send("AVELOR Backend is Running!"));
+
+
+function safeEqual(a, b) {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+function requireAdmin(req, res, next) {
+  const token = (req.headers.authorization || "").replace(/^Bearer\s+/, "");
+  try {
+    if (!token || !process.env.JWT_SECRET) throw new Error("Missing token");
+    const parts = token.split(".");
+    if (parts.length !== 2) throw new Error("Invalid token");
+    const [payloadPart, signature] = parts;
+    const expected = crypto.createHmac("sha256", process.env.JWT_SECRET)
+      .update(payloadPart).digest("base64url");
+    if (!safeEqual(signature, expected)) throw new Error("Invalid signature");
+    const payload = JSON.parse(Buffer.from(payloadPart, "base64url").toString("utf8"));
+    if (payload.role !== "admin" || !Number.isFinite(payload.exp) || payload.exp <= Date.now()) {
+      throw new Error("Expired token");
+    }
+    next();
+  } catch {
+    return res.status(401).json({ success: false, message: "Please log in again." });
+  }
+}
+
+app.post("/api/admin/login", (req, res) => {
+  const password = req.body?.password;
+  if (!process.env.ADMIN_PASSWORD || !process.env.JWT_SECRET) {
+    return res.status(503).json({ success: false, message: "Admin login is not configured." });
+  }
+  if (typeof password !== "string" || !safeEqual(password, process.env.ADMIN_PASSWORD)) {
+    return res.status(401).json({ success: false, message: "Incorrect password." });
+  }
+  const payload = Buffer.from(JSON.stringify({
+    role: "admin",
+    exp: Date.now() + 8 * 60 * 60 * 1000
+  })).toString("base64url");
+  const signature = crypto.createHmac("sha256", process.env.JWT_SECRET)
+    .update(payload).digest("base64url");
+  res.json({ success: true, token: `${payload}.${signature}` });
+});
+
+
 
 app.get("/api/tables", async (req, res) => {
   try {
@@ -171,7 +218,7 @@ app.post("/api/reservations", async (req, res) => {
 });
 
 // Admin: get reservations
-app.get("/api/reservations", async (_req, res) => {
+app.get("/api/reservations", requireAdmin, async (_req, res) => {
   try {
     const reservations = await Reservation.find().sort({ createdAt: -1 });
     res.status(200).json({ success: true, count: reservations.length, reservations });
@@ -182,7 +229,7 @@ app.get("/api/reservations", async (_req, res) => {
 });
 
 // Admin: update reservation status
-app.patch("/api/reservations/:id/status", async (req, res) => {
+app.patch("/api/reservations/:id/status", requireAdmin, async (req, res) => {
   try {
     const { status } = req.body;
     const { id } = req.params;
@@ -213,7 +260,7 @@ app.patch("/api/reservations/:id/status", async (req, res) => {
 });
 
 // Admin: delete reservation
-app.delete("/api/reservations/:id", async (req, res) => {
+app.delete("/api/reservations/:id", requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     if (!mongoose.isValidObjectId(id)) return res.status(400).json({ success: false, message: "Invalid reservation ID." });
