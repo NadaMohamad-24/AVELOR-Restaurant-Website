@@ -1,93 +1,172 @@
+# AVELOR — Fine Dining Restaurant Website
 
-# AVELOR — Fine Dining Restaurant
-
-A luxury full-stack restaurant website featuring an elegant design, interactive menu, online table reservations, and a secure administrative dashboard.
+A full-stack fine-dining restaurant web application featuring an elegant dining experience, dynamic menu management, table reservations, and a protected admin dashboard.
 
 ## 🌐 Live Demo
 
-- **Restaurant Website:** https://avelor-restaurant-website.vercel.app/
+- **Website:** https://avelor-restaurant-website.vercel.app
 - **Admin Dashboard:** https://avelor-restaurant-website.vercel.app/admin
-
-> Admin dashboard access requires authentication.
+- **Backend API:** https://avelor-backend.onrender.com
+- **GitHub Repository:** https://github.com/NadaMohamad-24/AVELOR-Restaurant-Website
 
 ## ✨ Features
 
-### Restaurant Website
-- Responsive restaurant website
-- Elegant and modern user interface
-- Interactive menu with food categories
-- Online table reservations
-- Reservation form and booking details
-- Table availability management
+### Customer Experience
+- Elegant, responsive restaurant website.
+- Dynamic menu loaded from MongoDB.
+- Menu categories and food item details.
+- Table reservation form.
+- Dining area selection: Middle Area and View Side.
+- Reservation details and table assignment.
+
+### Reservation Management
+- Real-time table availability checks.
+- Automatic table assignment based on guest capacity and availability.
+- Reservation status management:
+  - Pending
+  - Confirmed
+  - Cancelled
+- 120-minute reservation duration.
+- Conflict prevention using temporary table locks.
+- Server-side validation to prevent overlapping reservations.
+
+### Email Notifications
+- Customer email address collected with each reservation.
+- Confirmation email sent when the restaurant confirms a booking.
+- Cancellation email sent when a reservation is cancelled.
+- Email delivery integrated using Nodemailer and Brevo SMTP.
 
 ### Admin Dashboard
-- Secure admin authentication
-- View total reservations
-- Monitor pending, confirmed, and cancelled bookings
-- Search and filter reservations
-- View customer reservation details
-- Update reservation statuses
-- Manage and delete reservations
+- Protected admin authentication.
+- Reservation management and status updates.
+- View reservation details.
+- Menu management.
+- Secure backend API access.
 
-## 🛠️ Technologies
+## 🛠️ Tech Stack
 
-### Frontend
-- React.js
+**Frontend**
+- React
+- Vite
 - JavaScript
-- CSS3
+- CSS
 
-### Backend
+**Backend**
 - Node.js
 - Express.js
 - REST API
+- Nodemailer
 
-### Database
+**Database**
 - MongoDB Atlas
+- Mongoose
 
-### Deployment
+**Deployment & Services**
 - Vercel — Frontend
 - Render — Backend
-- MongoDB Atlas — Database Hosting
+- Brevo — Transactional Email
 
-## 📸 Screenshots
+## 📁 Project Structure
 
-### Homepage
-![Homepage](screenshots/homepage.png)
+```text
+AVELOR/
+├── client/
+│   ├── public/
+│   ├── src/
+│   │   ├── App.jsx
+│   │   ├── Admin.jsx
+│   │   └── ...
+│   ├── package.json
+│   └── vite.config.js
+│
+├── server/
+│   ├── models/
+│   │   ├── Reservation.js
+│   │   ├── TableLock.js
+│   │   ├── Menu.js
+│   │   └── Order.js
+│   ├── seed/
+│   ├── server.js
+│   └── package.json
+│
+└── README.md
+```
 
-### Interactive Menu
-![Menu](screenshots/menu.png)
+## 🚀 Local Installation
 
-### Table Reservation
-![Reservation](screenshots/reservation.png)
+### 1. Clone the repository
 
-### Admin Dashboard
-![Admin Dashboard](screenshots/admin-dashboard.png)
+```bash
+git clone https://github.com/NadaMohamad-24/AVELOR-Restaurant-Website.git
+cd AVELOR-Restaurant-Website
+```
 
-## 🎬 Demo
+### 2. Install backend dependencies
 
-A full video demonstration of the project is available in my portfolio.
+```bash
+cd server
+npm install
+```
 
-**[Visit My Portfolio](https://nada-portfolio-brown.vercel.app/)**
+### 3. Configure backend environment variables
 
-## 📂 Project Repository
+Create a `.env` file inside the `server` directory:
 
-**[AVELOR Restaurant Website — GitHub](https://github.com/NadaMohamad-24/AVELOR-Restaurant-Website)**
+```env
+MONGO_URI=your_mongodb_connection_string
+ADMIN_PASSWORD=your_admin_password
+JWT_SECRET=your_jwt_secret
+
+SMTP_HOST=smtp-relay.brevo.com
+SMTP_PORT=587
+SMTP_USER=your_brevo_smtp_login
+SMTP_PASS=your_brevo_smtp_key
+EMAIL_FROM=AVELOR Reservations <your_verified_sender_email>
+```
+
+Never commit your `.env` file or expose your credentials.
+
+### 4. Start the backend
+
+```bash
+node server.js
+```
+
+### 5. Install frontend dependencies
+
+Open another terminal:
+
+```bash
+cd client
+npm install
+```
+
+### 6. Start the frontend
+
+```bash
+npm run dev
+```
+
+Open the local development URL displayed by Vite.
 
 ## 🔐 Security
 
-- Admin dashboard protected by authentication.
-- Sensitive environment variables are stored in deployment environment settings.
-- Administrative access requires valid credentials.
+- Protected admin authentication.
+- JWT-based authentication.
+- Environment variables for sensitive configuration.
+- Server-side validation.
+- Reservation conflict checks.
+- Temporary table locks to reduce simultaneous booking conflicts.
 
-## 👩🏻‍💻 Developed By
+## 👩‍💻 Developed By
 
 **Nada Mohammad**
 
 Computer Science Engineering Student  
-Aspiring Full Stack Developer
+Aspiring Full-Stack Developer
 
 - **GitHub:** https://github.com/NadaMohamad-24
-- **Portfolio:** https://nada-portfolio-brown.vercel.app/
+- **Portfolio:** https://nada-portfolio-brown.vercel.app
 
 ---
 
