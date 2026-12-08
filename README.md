@@ -1,6 +1,6 @@
 # AVELOR — Fine Dining Restaurant Website
 
-A full-stack fine-dining restaurant web application featuring an elegant dining experience, dynamic menu management, table reservations, and a protected admin dashboard.
+A full-stack fine-dining restaurant web application featuring an elegant dining experience, dynamic menu management, table reservations, automated email notifications, and a protected admin dashboard.
 
 ## 🌐 Live Demo
 
@@ -15,7 +15,7 @@ A full-stack fine-dining restaurant web application featuring an elegant dining 
 - Elegant, responsive restaurant website.
 - Dynamic menu loaded from MongoDB.
 - Menu categories and food item details.
-- Table reservation form.
+- Table reservation form with customer contact information.
 - Dining area selection: Middle Area and View Side.
 - Reservation details and table assignment.
 
@@ -23,18 +23,21 @@ A full-stack fine-dining restaurant web application featuring an elegant dining 
 - Real-time table availability checks.
 - Automatic table assignment based on guest capacity and availability.
 - Reservation status management:
-  - Pending
-  - Confirmed
-  - Cancelled
+  - **Pending** — awaiting restaurant review.
+  - **Confirmed** — approved by the restaurant.
+  - **Cancelled** — cancelled by the restaurant.
 - 120-minute reservation duration.
 - Conflict prevention using temporary table locks.
 - Server-side validation to prevent overlapping reservations.
 
 ### Email Notifications
-- Customer email address collected with each reservation.
-- Confirmation email sent when the restaurant confirms a booking.
-- Cancellation email sent when a reservation is cancelled.
-- Email delivery integrated using Nodemailer and Brevo SMTP.
+- Customer email address is collected and validated with each reservation.
+- New reservations remain pending until reviewed by the restaurant.
+- No confirmation email is sent when a customer first submits a reservation request.
+- A confirmation email is sent when the restaurant confirms the reservation through the Admin Dashboard.
+- A cancellation email is sent when the restaurant cancels a reservation.
+- Email notifications are integrated using Nodemailer and Brevo SMTP.
+- Branded AVELOR email templates provide reservation updates to customers.
 
 ### Admin Dashboard
 - Protected admin authentication.
@@ -124,9 +127,22 @@ SMTP_PASS=your_brevo_smtp_key
 EMAIL_FROM=AVELOR Reservations <your_verified_sender_email>
 ```
 
-Never commit your `.env` file or expose your credentials.
+| Variable | Description |
+|---|---|
+| `MONGO_URI` | MongoDB Atlas connection string |
+| `ADMIN_PASSWORD` | Admin login password |
+| `JWT_SECRET` | Secret used for authentication tokens |
+| `SMTP_HOST` | Brevo SMTP server |
+| `SMTP_PORT` | SMTP connection port |
+| `SMTP_USER` | Brevo SMTP login |
+| `SMTP_PASS` | Brevo SMTP key |
+| `EMAIL_FROM` | Verified sender name and email |
+
+**Important:** Never commit your `.env` file or expose your credentials. Use your own verified Brevo sender details.
 
 ### 4. Start the backend
+
+From the `server` directory:
 
 ```bash
 node server.js
@@ -134,7 +150,7 @@ node server.js
 
 ### 5. Install frontend dependencies
 
-Open another terminal:
+Open another terminal at the project root:
 
 ```bash
 cd client
