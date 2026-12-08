@@ -7,82 +7,63 @@ import './App.css';
 const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
 // ==========================================
-// MENU DATA
-// ==========================================
-
-const menuItems = [
-  {
-    id: 1,
-    name: "Golden Burrata",
-    category: "Starters",
-    description: "Fresh burrata, heirloom tomatoes, basil oil.",
-    price: 450,
-    image: "https://images.unsplash.com/photo-1608039829572-78524f79c4c7?w=800"
-  },
-  {
-    id: 2,
-    name: "Truffle Mushroom Soup",
-    category: "Starters",
-    description: "Wild mushrooms, cream, aromatic truffle oil.",
-    price: 380,
-    image: "https://images.unsplash.com/photo-1547592180-85f173990554?w=800"
-  },
-  {
-    id: 3,
-    name: "Signature Ribeye",
-    category: "Main Courses",
-    description: "Premium grilled ribeye, seasonal vegetables.",
-    price: 1250,
-    image: "https://images.unsplash.com/photo-1544025162-d76694265947?w=800"
-  },
-  {
-    id: 4,
-    name: "Creamy Truffle Pasta",
-    category: "Main Courses",
-    description: "Fresh handmade pasta, parmesan, black truffle.",
-    price: 850,
-    image: "https://images.unsplash.com/photo-1473093295043-cdd812d0e601?w=800"
-  },
-  {
-    id: 5,
-    name: "Chocolate Fondant",
-    category: "Desserts",
-    description: "Warm chocolate cake, vanilla cream.",
-    price: 420,
-    image: "https://images.unsplash.com/photo-1606313564200-e75d5e30476c?w=800"
-  },
-  {
-    id: 6,
-    name: "Classic Tiramisu",
-    category: "Desserts",
-    description: "Mascarpone cream, espresso, cocoa.",
-    price: 390,
-    image: "https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?w=800"
-  }
-];
-
-// ==========================================
 // MAIN APP
 // ==========================================
 
 function App() {
 
-  // MENU FILTER
+  // MENU DATA — loaded from MongoDB through the backend API
+  const [menuItems, setMenuItems] = useState([]);
+  const [menuLoading, setMenuLoading] = useState(true);
+  const [menuError, setMenuError] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const loadMenu = async () => {
+      try {
+        setMenuLoading(true);
+        setMenuError("");
+
+        const response = await fetch(`${API_BASE_URL}/api/menu`, {
+          signal: controller.signal
+        });
+        const result = await response.json();
+
+        if (!response.ok || result.success === false) {
+          throw new Error(result.message || "Could not load the menu.");
+        }
+
+        const items = Array.isArray(result.menuItems)
+          ? result.menuItems
+          : Array.isArray(result.items)
+            ? result.items
+            : [];
+
+        setMenuItems(items.filter((item) => item.isAvailable !== false));
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          setMenuError(error.message || "Could not load the menu.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setMenuLoading(false);
+      }
+    };
+
+    loadMenu();
+    return () => controller.abort();
+  }, []);
 
   const categories = [
     "All",
-    "Starters",
-    "Main Courses",
-    "Desserts"
+    ...new Set(menuItems.map((item) => item.category).filter(Boolean))
   ];
 
   const filteredItems =
     activeCategory === "All"
       ? menuItems
-      : menuItems.filter(
-          (item) => item.category === activeCategory
-        );
+      : menuItems.filter((item) => item.category === activeCategory);
 
   // ==========================================
   // RESERVATION DATA
@@ -90,6 +71,7 @@ function App() {
 
   const [reservationData, setReservationData] = useState({
     name: "",
+    email: "",
     phone: "",
     date: "",
     time: "",
@@ -218,6 +200,7 @@ function App() {
   const resetReservation = () => {
     setReservationData({
       name: "",
+      email: "",
       phone: "",
       date: "",
       time: "",
@@ -390,43 +373,43 @@ function App() {
 
           <div className="menu-grid">
 
-            {filteredItems.map((item) => (
-
-              <article className="menu-card" key={item.id}>
-
-                <div className="menu-image">
-
-                  <img
-                    src={item.image}
-                    alt={item.name}
-                    loading="lazy"
-                  />
-
-                  <span className="menu-category-label">
-                    {item.category}
-                  </span>
-
-                </div>
-
-                <div className="menu-card-content">
-
-                  <div className="menu-title-row">
-
-                    <h3>{item.name}</h3>
-
-                    <span className="menu-price">
-                      ₹{item.price}
+            {menuLoading ? (
+              <p className="menu-note">Loading our menu...</p>
+            ) : menuError ? (
+              <p className="menu-note" role="alert">{menuError}</p>
+            ) : filteredItems.length === 0 ? (
+              <p className="menu-note">No dishes are available in this category yet.</p>
+            ) : (
+              filteredItems.map((item) => (
+                <article className="menu-card" key={item._id}>
+<div
+  className={`menu-image ${
+    ["Cold Drinks", "Hot Drinks"].includes(item.category)
+      ? "menu-image-drink"
+      : ""
+  }`}
+>                    <img
+                      src={item.imageUrl || "/images/menu-placeholder.png"}
+                      alt={item.name}
+                      loading="lazy"
+                    />
+                    <span className="menu-category-label">
+                      {item.category}
                     </span>
-
                   </div>
 
-                  <p>{item.description}</p>
-
-                </div>
-
-              </article>
-
-            ))}
+                  <div className="menu-card-content">
+                    <div className="menu-title-row">
+                      <h3>{item.name}</h3>
+                      <span className="menu-price">
+                        ₹{Number(item.price).toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    <p>{item.description}</p>
+                  </div>
+                </article>
+              ))
+            )}
 
           </div>
 
@@ -608,6 +591,28 @@ function App() {
                     placeholder="Enter your phone number"
                     value={reservationData.phone}
                     onChange={handleReservationChange}
+                    required
+                  />
+
+                </div>
+
+                {/* EMAIL ADDRESS */}
+
+                <div className="form-group">
+
+                  <label htmlFor="email">
+                    Email Address
+                  </label>
+
+                  <input
+                    id="email"
+                    type="email"
+                    name="email"
+                    placeholder="Enter your email address"
+                    value={reservationData.email}
+                    onChange={handleReservationChange}
+                    autoComplete="email"
+                    maxLength={254}
                     required
                   />
 

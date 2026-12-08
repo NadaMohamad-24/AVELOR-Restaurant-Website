@@ -2,10 +2,147 @@ const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
 const crypto = require("crypto");
+const nodemailer = require("nodemailer");
 require("dotenv").config();
+const mailTransporter = nodemailer.createTransport({
+  host: process.env.SMTP_HOST,
+  port: Number(process.env.SMTP_PORT || 587),
+  secure: false,
+  auth: {
+    user: process.env.SMTP_USER,
+    pass: process.env.SMTP_PASS,
+  },
+});
 
+
+async function sendReservationEmail(reservation, type) {
+  if (!reservation.email) {
+    throw new Error("Customer email is missing.");
+  }
+
+  const isConfirmed = type === "confirmed";
+
+  const subject = isConfirmed
+    ? "Your AVELOR Reservation Is Confirmed ✨"
+    : "An Update About Your AVELOR Reservation";
+
+  const heading = isConfirmed
+    ? "Your Table Is Waiting"
+    : "Your Reservation Has Been Cancelled";
+
+  const message = isConfirmed
+    ? "Wonderful news! Your reservation has been confirmed. We look forward to welcoming you for a memorable dining experience."
+    : "We're sorry, but your reservation has been cancelled. We hope to welcome you to AVELOR on another occasion.";
+
+  const date = reservation.date || "Not specified";
+  const time = reservation.time || "Not specified";
+  const guests = reservation.guests || "Not specified";
+  const table = reservation.tableNumber || "Not assigned";
+
+  const safe = (value) =>
+    String(value).replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    }[char]));
+
+  const html = `
+  <!DOCTYPE html>
+  <html>
+  <body style="margin:0;padding:30px 12px;background:#f4f1eb;font-family:Arial,sans-serif;">
+    <div style="max-width:560px;margin:auto;background:#171713;border-radius:12px;overflow:hidden;">
+
+      <div style="text-align:center;padding:35px 20px 20px;">
+        <h1 style="margin:0;color:#d5b77a;font-family:Georgia,serif;font-size:38px;letter-spacing:5px;">
+          AVELOR
+        </h1>
+        <p style="color:#aaa18f;font-size:10px;letter-spacing:4px;">
+          FINE DINING EXPERIENCE
+        </p>
+      </div>
+
+      <div style="height:1px;background:#806b43;margin:0 30px;"></div>
+
+      <div style="padding:30px;color:#f5f0e6;">
+        <p style="color:#d5b77a;font-size:12px;letter-spacing:2px;text-transform:uppercase;">
+          ${isConfirmed ? "Reservation Confirmed" : "Reservation Update"}
+        </p>
+
+        <h2 style="font-family:Georgia,serif;font-size:27px;font-weight:normal;color:#e4cc9b;">
+          ${heading}
+        </h2>
+
+        <p style="font-size:15px;line-height:1.8;color:#dedbd2;">
+          Dear ${safe(reservation.name)},
+        </p>
+
+        <p style="font-size:15px;line-height:1.8;color:#dedbd2;">
+          ${message}
+        </p>
+
+        <div style="margin-top:28px;padding:22px;background:#22221d;border:1px solid #665638;border-radius:8px;">
+          <h3 style="margin-top:0;color:#d5b77a;font-family:Georgia,serif;font-weight:normal;">
+            Your Reservation Details
+          </h3>
+
+          <p style="color:#eee8dc;line-height:2;margin:0;">
+            <strong style="color:#d5b77a;">Date:</strong> ${safe(date)}<br>
+            <strong style="color:#d5b77a;">Time:</strong> ${safe(time)}<br>
+            <strong style="color:#d5b77a;">Guests:</strong> ${safe(guests)}<br>
+            <strong style="color:#d5b77a;">Table:</strong> ${safe(table)}
+          </p>
+        </div>
+
+        <p style="margin-top:28px;color:#dedbd2;line-height:1.8;">
+          ${isConfirmed
+            ? "Thank you for choosing AVELOR. It will be our pleasure to serve you."
+            : "Thank you for considering AVELOR. We would be delighted to see you another time."}
+        </p>
+
+        <p style="color:#d5b77a;font-family:Georgia,serif;font-size:18px;">
+          Warm regards,<br>
+          The AVELOR Team
+        </p>
+      </div>
+
+      <div style="text-align:center;padding:18px;background:#11110e;color:#9d957f;font-size:11px;letter-spacing:1px;">
+        AVELOR RESTAURANT · FINE DINING
+      </div>
+    </div>
+  </body>
+  </html>`;
+
+  const text = `
+Dear ${reservation.name},
+
+${message}
+
+Reservation Details:
+Date: ${date}
+Time: ${time}
+Guests: ${guests}
+Table: ${table}
+
+Warm regards,
+The AVELOR Team
+`;
+
+  await mailTransporter.sendMail({
+  from: process.env.EMAIL_FROM,
+  to: reservation.email,
+   subject,
+  text,
+  html
+});
+
+
+}
 const Reservation = require("./models/Reservation");
 const TableLock = require("./models/TableLock");
+const Menu = require("./models/Menu");
+const Order = require("./models/Order");
 
 const app = express();
 app.use(cors());
@@ -59,6 +196,26 @@ async function getTablesWithAvailability(area, guests, startAt, endAt) {
 }
 
 app.get("/", (_req, res) => res.send("AVELOR Backend is Running!"));
+
+// Public: get available menu items
+app.get("/api/menu", async (_req, res) => {
+  try {
+    const menuItems = await Menu.find({ isAvailable: true })
+      .sort({ category: 1, name: 1 });
+
+    return res.status(200).json({
+      success: true,
+      count: menuItems.length,
+      menuItems,
+    });
+  } catch (error) {
+    console.error("Get Menu Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not fetch menu items.",
+    });
+  }
+});
 
 
 function safeEqual(a, b) {
@@ -131,13 +288,22 @@ app.get("/api/tables", async (req, res) => {
 app.post("/api/reservations", async (req, res) => {
   let lockedTableNumber = null;
   try {
-    const { name, phone, date, time, guests, notes, area, tableNumber } = req.body;
-    const guestCount = Number(guests);
-    const chosenNumber = Number(tableNumber);
+const { name, email, phone, date, time, guests, notes, area, tableNumber } = req.body;
+const customerEmail = String(email || "").trim().toLowerCase();
+const guestCount = Number(guests);
+const chosenNumber = Number(tableNumber);
 
-    if (!name || !phone || !date || !time || !guests || !area || !tableNumber) {
-      return res.status(400).json({ success: false, message: "Please complete all required fields and choose a table." });
+if (!name || !customerEmail || !phone || !date || !time || !guests || !area || !tableNumber) {      return res.status(400).json({ success: false, message: "Please complete all required fields and choose a table." });
     }
+    if (
+  customerEmail.length > 254 ||
+  !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)
+) {
+  return res.status(400).json({
+    success: false,
+    message: "Please enter a valid email address."
+  });
+}
     if (String(name).trim().length < 2 || String(name).trim().length > 80) {
       return res.status(400).json({ success: false, message: "Please enter a valid name." });
     }
@@ -186,6 +352,7 @@ app.post("/api/reservations", async (req, res) => {
 
     const reservation = new Reservation({
       name: String(name).trim(),
+      email: customerEmail,
       phone: String(phone).trim(),
       date,
       time,
@@ -228,18 +395,34 @@ app.get("/api/reservations", requireAdmin, async (_req, res) => {
   }
 });
 
+
 // Admin: update reservation status
 app.patch("/api/reservations/:id/status", requireAdmin, async (req, res) => {
   try {
     const { status } = req.body;
     const { id } = req.params;
-    if (!mongoose.isValidObjectId(id)) return res.status(400).json({ success: false, message: "Invalid reservation ID." });
-    if (!["pending", "confirmed", "cancelled"].includes(status)) return res.status(400).json({ success: false, message: "Invalid reservation status." });
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: "Invalid reservation ID." });
+    }
+
+    if (!["pending", "confirmed", "cancelled"].includes(status)) {
+      return res.status(400).json({ success: false, message: "Invalid reservation status." });
+    }
 
     const reservation = await Reservation.findById(id);
-    if (!reservation) return res.status(404).json({ success: false, message: "Reservation not found." });
 
-    if (reservation.status === "cancelled" && status !== "cancelled" && reservation.tableNumber) {
+    if (!reservation) {
+      return res.status(404).json({ success: false, message: "Reservation not found." });
+    }
+
+    const previousStatus = reservation.status;
+
+    if (
+      previousStatus === "cancelled" &&
+      status !== "cancelled" &&
+      reservation.tableNumber
+    ) {
       const conflict = await Reservation.findOne({
         _id: { $ne: reservation._id },
         tableNumber: reservation.tableNumber,
@@ -247,15 +430,52 @@ app.patch("/api/reservations/:id/status", requireAdmin, async (req, res) => {
         startAt: { $lt: reservation.endAt },
         endAt: { $gt: reservation.startAt },
       });
-      if (conflict) return res.status(409).json({ success: false, message: "This table has already been booked for that time." });
+
+      if (conflict) {
+        return res.status(409).json({
+          success: false,
+          message: "This table has already been booked for that time.",
+        });
+      }
+    }
+
+    if (previousStatus === status) {
+      return res.status(200).json({
+        success: true,
+        message: "Reservation status is already set.",
+        reservation,
+        emailSent: false,
+      });
     }
 
     reservation.status = status;
     await reservation.save();
-    res.status(200).json({ success: true, message: "Reservation status updated!", reservation });
+
+    let emailSent = false;
+    let emailError = null;
+
+    if (status === "confirmed" || status === "cancelled") {
+      try {
+        await sendReservationEmail(reservation, status);
+        emailSent = true;
+      } catch (mailError) {
+        console.error("Reservation Email Error:", mailError);
+        emailError = "Status updated, but the email could not be sent.";
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: emailError || "Reservation status updated successfully!",
+      reservation,
+      emailSent,
+    });
   } catch (error) {
-    console.error("Update Error:", error.message);
-    res.status(500).json({ success: false, message: "Could not update reservation." });
+    console.error("Update Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not update reservation.",
+    });
   }
 });
 
@@ -263,13 +483,519 @@ app.patch("/api/reservations/:id/status", requireAdmin, async (req, res) => {
 app.delete("/api/reservations/:id", requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
-    if (!mongoose.isValidObjectId(id)) return res.status(400).json({ success: false, message: "Invalid reservation ID." });
-    const reservation = await Reservation.findByIdAndDelete(id);
-    if (!reservation) return res.status(404).json({ success: false, message: "Reservation not found." });
-    res.status(200).json({ success: true, message: "Reservation deleted successfully!" });
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid reservation ID.",
+      });
+    }
+
+    const reservation = await Reservation.findById(id);
+
+    if (!reservation) {
+      return res.status(404).json({
+        success: false,
+        message: "Reservation not found.",
+      });
+    }
+
+    if (reservation.status !== "cancelled") {
+      try {
+        await sendReservationEmail(reservation, "cancelled");
+      } catch (mailError) {
+        console.error("Cancellation Email Error:", mailError);
+        return res.status(502).json({
+          success: false,
+          message: "Could not send cancellation email. Reservation was not deleted.",
+        });
+      }
+    }
+
+    await Reservation.findByIdAndDelete(id);
+
+    return res.status(200).json({
+      success: true,
+      message: "Reservation deleted successfully!",
+    });
   } catch (error) {
-    console.error("Delete Error:", error.message);
-    res.status(500).json({ success: false, message: "Could not delete reservation." });
+    console.error("Delete Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not delete reservation.",
+    });
+  }
+});
+
+/* ================================
+   ADMIN: MENU MANAGEMENT
+================================ */
+
+// Get all menu items
+app.get("/api/admin/menu", requireAdmin, async (_req, res) => {
+  try {
+    const menuItems = await Menu.find().sort({ category: 1, name: 1 });
+
+    return res.status(200).json({
+      success: true,
+      count: menuItems.length,
+      menuItems,
+    });
+  } catch (error) {
+    console.error("Admin Get Menu Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not fetch menu items.",
+    });
+  }
+});
+
+// Add a new menu item
+app.post("/api/admin/menu", requireAdmin, async (req, res) => {
+  try {
+    const { name, description, category, price, imageUrl, isAvailable } = req.body;
+
+    if (
+      typeof name !== "string" ||
+      name.trim().length < 2 ||
+      name.trim().length > 100 ||
+      typeof category !== "string" ||
+      !category.trim() ||
+      category.trim().length > 60 ||
+      price === undefined ||
+      !Number.isFinite(Number(price)) ||
+      Number(price) < 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a valid name, category and price.",
+      });
+    }
+
+    if (
+      imageUrl !== undefined &&
+      imageUrl !== "" &&
+      (typeof imageUrl !== "string" ||
+        !/^https?:\/\/\S+$/i.test(imageUrl))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Image URL must be a valid HTTP or HTTPS URL.",
+      });
+    }
+
+    if (
+      isAvailable !== undefined &&
+      typeof isAvailable !== "boolean"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Availability must be true or false.",
+      });
+    }
+
+    const menuItem = await Menu.create({
+      name: name.trim(),
+      description: typeof description === "string" ? description.trim() : "",
+      category: category.trim(),
+      price: Number(price),
+      imageUrl: imageUrl || "",
+      isAvailable: isAvailable ?? true,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Menu item added successfully.",
+      menuItem,
+    });
+  } catch (error) {
+    console.error("Add Menu Item Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not add menu item.",
+    });
+  }
+});
+
+// Update a menu item
+app.patch("/api/admin/menu/:id", requireAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid menu item ID.",
+      });
+    }
+
+    const allowedFields = [
+      "name",
+      "description",
+      "category",
+      "price",
+      "imageUrl",
+      "isAvailable",
+    ];
+
+    const updates = {};
+
+    for (const field of allowedFields) {
+      if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+        updates[field] = req.body[field];
+      }
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "No valid fields provided for update.",
+      });
+    }
+
+    if (
+      updates.name !== undefined &&
+      (typeof updates.name !== "string" ||
+        updates.name.trim().length < 2 ||
+        updates.name.trim().length > 100)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a valid item name.",
+      });
+    }
+
+    if (
+      updates.category !== undefined &&
+      (typeof updates.category !== "string" ||
+        !updates.category.trim() ||
+        updates.category.trim().length > 60)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a valid category.",
+      });
+    }
+
+    if (
+      updates.description !== undefined &&
+      (typeof updates.description !== "string" ||
+        updates.description.length > 500)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Description must be 500 characters or less.",
+      });
+    }
+
+    if (
+      updates.price !== undefined &&
+      (!Number.isFinite(Number(updates.price)) ||
+        Number(updates.price) < 0)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a valid price.",
+      });
+    }
+
+    if (
+      updates.imageUrl !== undefined &&
+      updates.imageUrl !== "" &&
+      (typeof updates.imageUrl !== "string" ||
+        !/^https?:\/\/\S+$/i.test(updates.imageUrl))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Image URL must be a valid HTTP or HTTPS URL.",
+      });
+    }
+
+    if (
+      updates.isAvailable !== undefined &&
+      typeof updates.isAvailable !== "boolean"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Availability must be true or false.",
+      });
+    }
+
+    if (updates.name !== undefined) updates.name = updates.name.trim();
+    if (updates.category !== undefined) updates.category = updates.category.trim();
+    if (updates.description !== undefined) updates.description = updates.description.trim();
+    if (updates.price !== undefined) updates.price = Number(updates.price);
+
+    const menuItem = await Menu.findByIdAndUpdate(
+      id,
+      { $set: updates },
+      { new: true, runValidators: true }
+    );
+
+    if (!menuItem) {
+      return res.status(404).json({
+        success: false,
+        message: "Menu item not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Menu item updated successfully.",
+      menuItem,
+    });
+  } catch (error) {
+    console.error("Update Menu Item Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not update menu item.",
+    });
+  }
+});
+
+// Delete a menu item
+app.delete("/api/admin/menu/:id", requireAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid menu item ID.",
+      });
+    }
+
+    const menuItem = await Menu.findByIdAndDelete(id);
+
+    if (!menuItem) {
+      return res.status(404).json({
+        success: false,
+        message: "Menu item not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Menu item deleted successfully.",
+    });
+  } catch (error) {
+    console.error("Delete Menu Item Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not delete menu item.",
+    });
+  }
+});
+
+/* ================================
+   DELIVERY: CREATE AND MANAGE ORDERS
+================================ */
+
+// Customer: create a delivery order
+app.post("/api/orders", async (req, res) => {
+  try {
+    const { customer, deliveryAddress, items, paymentMethod, customerNotes } = req.body;
+
+    if (
+      !customer?.name ||
+      !customer?.phone ||
+      !deliveryAddress?.addressLine ||
+      !deliveryAddress?.city ||
+      !Array.isArray(items) ||
+      items.length === 0 ||
+      !["cash_on_delivery", "online"].includes(paymentMethod)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please complete all required order details.",
+      });
+    }
+
+    const name = String(customer.name).trim();
+    const phone = String(customer.phone).trim();
+    const digits = phone.replace(/\D/g, "");
+
+    if (name.length < 2 || name.length > 80 ||
+        !/^\+?[0-9\s()-]+$/.test(phone) ||
+        digits.length < 7 || digits.length > 15) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid customer name and phone number.",
+      });
+    }
+
+    if (items.length > 50) {
+      return res.status(400).json({
+        success: false,
+        message: "Too many different items in one order.",
+      });
+    }
+
+    // Validate and combine duplicate menu item IDs
+    const quantities = new Map();
+
+    for (const item of items) {
+      if (
+        !mongoose.isValidObjectId(item.menuItem) ||
+        !Number.isInteger(Number(item.quantity)) ||
+        Number(item.quantity) < 1 ||
+        Number(item.quantity) > 50
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid menu item or quantity.",
+        });
+      }
+
+      const id = String(item.menuItem);
+      quantities.set(id, (quantities.get(id) || 0) + Number(item.quantity));
+
+      if (quantities.get(id) > 50) {
+        return res.status(400).json({
+          success: false,
+          message: "Maximum quantity per item is 50.",
+        });
+      }
+    }
+
+    const menuItems = await Menu.find({
+      _id: { $in: [...quantities.keys()] },
+      isAvailable: true,
+    });
+
+    if (menuItems.length !== quantities.size) {
+      return res.status(400).json({
+        success: false,
+        message: "One or more menu items are unavailable.",
+      });
+    }
+
+    // Prices are calculated from MongoDB, never from the browser
+    const orderItems = menuItems.map((menuItem) => ({
+      menuItem: menuItem._id,
+      name: menuItem.name,
+      price: menuItem.price,
+      quantity: quantities.get(String(menuItem._id)),
+      imageUrl: menuItem.imageUrl,
+    }));
+
+    const subtotal = orderItems.reduce(
+      (sum, item) => sum + item.price * item.quantity,
+      0
+    );
+
+    // Temporary development value. Delivery fee is not configured yet.
+    const deliveryFee = 0;
+
+    const order = await Order.create({
+      customer: {
+        name,
+        phone,
+        email: customer.email || "",
+      },
+      deliveryAddress: {
+        addressLine: String(deliveryAddress.addressLine).trim(),
+        area: deliveryAddress.area || "",
+        city: String(deliveryAddress.city).trim(),
+        postalCode: deliveryAddress.postalCode || "",
+        instructions: deliveryAddress.instructions || "",
+      },
+      items: orderItems,
+      subtotal,
+      deliveryFee,
+      total: subtotal + deliveryFee,
+      paymentMethod,
+      paymentStatus: "pending",
+      orderStatus: "pending",
+      customerNotes: customerNotes || "",
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Your order has been placed successfully.",
+      order,
+    });
+  } catch (error) {
+    console.error("Create Order Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not place your order.",
+    });
+  }
+});
+
+// Admin: get all delivery orders
+app.get("/api/orders", requireAdmin, async (_req, res) => {
+  try {
+    const orders = await Order.find().sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      count: orders.length,
+      orders,
+    });
+  } catch (error) {
+    console.error("Fetch Orders Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not fetch orders.",
+    });
+  }
+});
+
+// Admin: update delivery order status
+app.patch("/api/orders/:id/status", requireAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { orderStatus } = req.body;
+
+    const allowedStatuses = [
+      "pending",
+      "confirmed",
+      "preparing",
+      "out_for_delivery",
+      "delivered",
+      "cancelled",
+    ];
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid order ID.",
+      });
+    }
+
+    if (!allowedStatuses.includes(orderStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid order status.",
+      });
+    }
+
+    const order = await Order.findByIdAndUpdate(
+      id,
+      { $set: { orderStatus } },
+      { new: true, runValidators: true }
+    );
+
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: "Order not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Order status updated successfully.",
+      order,
+    });
+  } catch (error) {
+    console.error("Update Order Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Could not update order status.",
+    });
   }
 });
 

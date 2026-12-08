@@ -1044,3 +1044,141 @@ footer{background:#08080a;border-top:1px solid rgba(200,169,126,.16);padding:55p
 
 /* Keep the entrance image clean: remove its decorative border line. */
 .story-image::before, .story-image:before { display: none !important; content: none !important; }
+/* DRINK IMAGES — AVELOR */
+.menu-image-drink {
+  background: #111114;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 35px;
+}
+
+.menu-image-drink img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+  padding: 8px;
+  transform: none;
+}
+
+.menu-card:hover .menu-image-drink img {
+  transform: scale(1.02);
+}
+
+@media (max-width: 768px) {
+  .menu-image-drink {
+    padding: 14px 45px;
+  }
+}
+
+/* =====================================
+   AVELOR — DRINK IMAGE SIZE FIX
+===================================== */
+
+.menu-card .menu-image.menu-image-drink {
+  display: block !important;
+  width: 100% !important;
+  height: 260px !important;
+  min-height: 260px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  background: #111114 !important;
+  text-align: center;
+}
+
+.menu-card .menu-image.menu-image-drink img {
+  display: block !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: 100% !important;
+  max-height: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  transform: none;
+  transition: transform 0.4s ease;
+}
+
+.menu-card:hover .menu-image.menu-image-drink img {
+  transform: scale(1.04);
+}
+
+@media (max-width: 768px) {
+  .menu-card .menu-image.menu-image-drink {
+    height: 220px !important;
+    min-height: 220px !important;
+  }
+}
+
+/* AVELOR — SHOW FULL DRINK GLASSES */
+
+.menu-card .menu-image.menu-image-drink {
+  height: 260px !important;
+  min-height: 260px !important;
+  padding: 12px 30px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+  background: #111114 !important;
+}
+
+.menu-card .menu-image.menu-image-drink img {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: contain !important;
+  object-position: center !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  transform: none !important;
+}
+
+@media (max-width: 768px) {
+  .menu-card .menu-image.menu-image-drink {
+    height: 230px !important;
+    min-height: 230px !important;
+    padding: 12px 35px !important;
+  }
+}
+/* AVELOR — Unified Menu Image Layout */
+
+.menu-card .menu-image {
+  width: 100%;
+  height: 280px !important;
+  min-height: 280px !important;
+  padding: 0 !important;
+  overflow: hidden;
+  position: relative;
+  display: block;
+  background: #171717;
+}
+
+.menu-card .menu-image img {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  object-fit: cover !important;
+  object-position: center center;
+}
+
+/* Drinks use the same full image area */
+.menu-card .menu-image.menu-image-drink {
+  height: 280px !important;
+  min-height: 280px !important;
+  padding: 0 !important;
+}
+
+@media (max-width: 768px) {
+  .menu-card .menu-image,
+  .menu-card .menu-image.menu-image-drink {
+    height: 240px !important;
+    min-height: 240px !important;
+    padding: 0 !important;
+  }
+}

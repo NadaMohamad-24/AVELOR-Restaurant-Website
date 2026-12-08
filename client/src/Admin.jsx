@@ -34,6 +34,17 @@ function Admin() {
   const [loginError, setLoginError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
 
+  const [menuItems, setMenuItems] = useState([]);
+  const [menuLoading, setMenuLoading] = useState(false);
+  const [menuError, setMenuError] = useState("");
+  const [menuMessage, setMenuMessage] = useState("");
+  const [menuSaving, setMenuSaving] = useState(false);
+  const [editingMenuId, setEditingMenuId] = useState(null);
+  const [menuForm, setMenuForm] = useState({
+    name: "", description: "", category: "Main Course",
+    price: "", imageUrl: "", isAvailable: true
+  });
+
   // ======================================
   // FETCH ALL RESERVATIONS
   // ======================================
@@ -67,7 +78,9 @@ function Admin() {
     sessionStorage.removeItem("avelor_admin_token");
     setToken("");
     setReservations([]);
+    setMenuItems([]);
     setSelectedReservation(null);
+    resetMenuForm();
   };
 
   const fetchReservations = async () => {
@@ -113,6 +126,123 @@ function Admin() {
       setLoading(false);
     }
   }, [token]);
+
+  // ======================================
+  // MENU MANAGEMENT
+  // ======================================
+
+  const fetchMenuItems = async () => {
+    if (!token) return;
+    setMenuLoading(true);
+    setMenuError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/admin/menu`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || "Could not load menu items.");
+      setMenuItems(data.menuItems || []);
+    } catch (err) {
+      setMenuError(err.message || "Could not load menu items.");
+    } finally {
+      setMenuLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (token) fetchMenuItems();
+    else setMenuItems([]);
+  }, [token]);
+
+  const resetMenuForm = () => {
+    setEditingMenuId(null);
+    setMenuForm({
+      name: "", description: "", category: "Main Course",
+      price: "", imageUrl: "", isAvailable: true
+    });
+  };
+
+  const startEditMenuItem = (item) => {
+    setEditingMenuId(item._id);
+    setMenuForm({
+      name: item.name || "",
+      description: item.description || "",
+      category: item.category || "Main Course",
+      price: String(item.price ?? ""),
+      imageUrl: item.imageUrl || "",
+      isAvailable: item.isAvailable !== false
+    });
+    setMenuMessage("");
+    setMenuError("");
+    document.getElementById("menu-management")?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const saveMenuItem = async (event) => {
+    event.preventDefault();
+    setMenuSaving(true);
+    setMenuError("");
+    setMenuMessage("");
+    const editing = Boolean(editingMenuId);
+    try {
+      const response = await fetch(
+        editing ? `${API_BASE_URL}/api/admin/menu/${editingMenuId}` : `${API_BASE_URL}/api/admin/menu`,
+        {
+          method: editing ? "PATCH" : "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ ...menuForm, price: Number(menuForm.price) })
+        }
+      );
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || "Could not save menu item.");
+      setMenuMessage(editing ? "Menu item updated successfully." : "Menu item added successfully.");
+      resetMenuForm();
+      await fetchMenuItems();
+    } catch (err) {
+      setMenuError(err.message || "Could not save menu item.");
+    } finally {
+      setMenuSaving(false);
+    }
+  };
+
+  const deleteMenuItem = async (id) => {
+    if (!window.confirm("Delete this menu item permanently?")) return;
+    setMenuError("");
+    setMenuMessage("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/admin/menu/${id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || "Could not delete menu item.");
+      setMenuItems((previous) => previous.filter((item) => item._id !== id));
+      if (editingMenuId === id) resetMenuForm();
+      setMenuMessage("Menu item deleted successfully.");
+    } catch (err) {
+      setMenuError(err.message || "Could not delete menu item.");
+    }
+  };
+
+  const toggleMenuAvailability = async (item) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/admin/menu/${item._id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ isAvailable: !item.isAvailable })
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || "Could not update availability.");
+      setMenuItems((previous) => previous.map((entry) => entry._id === item._id ? data.menuItem : entry));
+    } catch (err) {
+      setMenuError(err.message || "Could not update availability.");
+    }
+  };
 
   // ======================================
   // UPDATE RESERVATION STATUS
@@ -274,6 +404,7 @@ function Admin() {
         <nav>
           <a href="#dashboard">Dashboard</a>
           <a href="#reservations">Reservations</a>
+          <a href="#menu-management">Menu Management</a>
           <a href="/">View Website</a>
         </nav>
 
@@ -476,7 +607,106 @@ function Admin() {
 
         </section>
 
+
+        {/* MENU MANAGEMENT */}
+        <section className="admin-table menu-management" id="menu-management">
+          <div className="reservation-header">
+            <div>
+              <p className="menu-eyebrow">RESTAURANT CONTENT</p>
+              <h2>Menu Management</h2>
+            </div>
+            <span>{menuItems.length} Menu Items</span>
+          </div>
+
+          <form className="menu-form" onSubmit={saveMenuItem}>
+            <h3>{editingMenuId ? "Edit Menu Item" : "Add New Menu Item"}</h3>
+            <div className="menu-form-grid">
+              <label>
+                <span>Dish Name *</span>
+                <input value={menuForm.name} onChange={(e) => setMenuForm({ ...menuForm, name: e.target.value })}
+                  placeholder="e.g. Grilled Salmon" minLength={2} maxLength={100} required />
+              </label>
+              <label>
+                <span>Category *</span>
+                <input value={menuForm.category} onChange={(e) => setMenuForm({ ...menuForm, category: e.target.value })}
+                  placeholder="e.g. Main Course" maxLength={60} required />
+              </label>
+              <label>
+                <span>Price (₹) *</span>
+                <input type="number" min="0" step="0.01" value={menuForm.price}
+                  onChange={(e) => setMenuForm({ ...menuForm, price: e.target.value })}
+                  placeholder="e.g. 499" required />
+              </label>
+              <label>
+                <span>Image URL</span>
+                <input type="text" value={menuForm.imageUrl}
+                  onChange={(e) => setMenuForm({ ...menuForm, imageUrl: e.target.value })}
+                  placeholder="/images/menu/dish.webp or https://..." />
+              </label>
+              <label className="menu-description-field">
+                <span>Description</span>
+                <textarea value={menuForm.description}
+                  onChange={(e) => setMenuForm({ ...menuForm, description: e.target.value })}
+                  placeholder="Describe the dish..." maxLength={500} rows={3} />
+              </label>
+              <label className="menu-availability">
+                <input type="checkbox" checked={menuForm.isAvailable}
+                  onChange={(e) => setMenuForm({ ...menuForm, isAvailable: e.target.checked })} />
+                <span>Available on the public menu</span>
+              </label>
+            </div>
+            <div className="menu-form-actions">
+              <button type="submit" disabled={menuSaving}>
+                {menuSaving ? "Saving..." : editingMenuId ? "Save Changes" : "Add Menu Item"}
+              </button>
+              {editingMenuId && <button type="button" className="menu-cancel-btn" onClick={resetMenuForm}>Cancel Edit</button>}
+            </div>
+          </form>
+
+          {menuMessage && <p className="menu-success" role="status">{menuMessage}</p>}
+          {menuError && <p className="admin-error" role="alert">{menuError}</p>}
+
+          <div className="menu-list-heading">
+            <h3>Current Menu</h3>
+            <button type="button" onClick={fetchMenuItems} disabled={menuLoading}>
+              {menuLoading ? "Loading..." : "Refresh Menu"}
+            </button>
+          </div>
+
+          {menuLoading ? <p>Loading menu items...</p> : menuItems.length === 0 ? (
+            <p className="menu-empty">No menu items yet. Add the restaurant's first dish above.</p>
+          ) : (
+            <div className="menu-admin-grid">
+              {menuItems.map((item) => (
+                <article className="menu-admin-card" key={item._id}>
+                  {item.imageUrl ? <img src={item.imageUrl} alt={item.name} /> :
+                    <div className="menu-image-placeholder">AVELOR</div>}
+                  <div className="menu-admin-card-content">
+                    <div className="menu-card-topline">
+                      <span>{item.category}</span>
+                      <strong>₹{Number(item.price).toLocaleString("en-IN")}</strong>
+                    </div>
+                    <h4>{item.name}</h4>
+                    <p>{item.description || "No description added."}</p>
+                    <span className={`menu-availability-status ${item.isAvailable ? "is-available" : "is-hidden"}`}>
+                      {item.isAvailable ? "Visible on website" : "Hidden from website"}
+                    </span>
+                    <div className="menu-card-actions">
+                      <button type="button" onClick={() => startEditMenuItem(item)}>Edit</button>
+                      <button type="button" className="menu-toggle-btn" onClick={() => toggleMenuAvailability(item)}>
+                        {item.isAvailable ? "Hide" : "Show"}
+                      </button>
+                      <button type="button" className="delete-btn" onClick={() => deleteMenuItem(item._id)}>Delete</button>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+
         {/* RESERVATION DETAILS MODAL */}
+
 
         {selectedReservation && (
 

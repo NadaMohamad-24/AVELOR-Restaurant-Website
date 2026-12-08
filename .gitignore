@@ -5,3 +5,8 @@
 **/dist/
 **/build/
 .DS_Store
+
+# Local backup files
+**/*.backup*
+**/*.before-*
+**/*.with-*
