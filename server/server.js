@@ -2,18 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
 const crypto = require("crypto");
-const nodemailer = require("nodemailer");
 require("dotenv").config();
-const mailTransporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST,
-  port: Number(process.env.SMTP_PORT || 587),
-  secure: false,
-  auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
-  },
-});
-
 
 async function sendReservationEmail(reservation, type) {
   if (!reservation.email) {
@@ -129,13 +118,53 @@ Warm regards,
 The AVELOR Team
 `;
 
-  await mailTransporter.sendMail({
-  from: process.env.EMAIL_FROM,
-  to: reservation.email,
-   subject,
-  text,
-  html
-});
+  
+  const fromValue = (process.env.EMAIL_FROM || "").trim();
+  const fromMatch = fromValue.match(/^(.*?)\s*<([^<>]+)>$/);
+
+  const senderEmail = fromMatch ? fromMatch[2].trim() : fromValue;
+  const senderName = fromMatch
+    ? fromMatch[1].replace(/^["']|["']$/g, "").trim()
+    : "AVELOR Reservations";
+
+  if (!process.env.BREVO_API_KEY) {
+    throw new Error("BREVO_API_KEY is not configured.");
+  }
+
+  if (!senderEmail) {
+    throw new Error("EMAIL_FROM is not configured.");
+  }
+
+  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "accept": "application/json",
+      "api-key": process.env.BREVO_API_KEY,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({
+      sender: {
+        name: senderName,
+        email: senderEmail
+      },
+      to: [{
+        email: reservation.email,
+        name: reservation.name
+      }],
+      subject,
+      htmlContent: html,
+      textContent: text
+    })
+  });
+
+  if (!response.ok) {
+    const errorDetails = await response.text();
+    throw new Error(`Brevo API Error (${response.status}): ${errorDetails}`);
+  }
+
+  const result = await response.json();
+  console.log("AVELOR email accepted by Brevo:", result.messageId);
+
 
 
 }
